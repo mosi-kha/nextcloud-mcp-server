@@ -55,6 +55,18 @@ def _occ(*args: str) -> str:
 def _index(*users: str) -> None:
     for user in users:
         _occ("fulltextsearch:index", json.dumps({"user": user}), "--no-readline")
+    # Elasticsearch is near-real-time: a document indexed a moment ago is
+    # searchable only after the next refresh (about 1s). Without this, a search
+    # straight after indexing intermittently comes back empty.
+    proc = subprocess.run(
+        ["docker", "compose", "exec", "-T", "elasticsearch", "curl", "-fsS"]
+        + ["-X", "POST", "http://127.0.0.1:9200/_refresh"],
+        cwd=str(_REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, f"refresh failed:\n{proc.stdout}\n{proc.stderr}"
 
 
 async def _search(session: ClientSession, **args: Any) -> dict[str, Any]:
