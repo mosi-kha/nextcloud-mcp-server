@@ -4,15 +4,17 @@ Runs the tool through the single-user ``mcp`` service (as ``admin``) against a
 Nextcloud ``app`` with ``fulltextsearch``, ``files_fulltextsearch`` and
 ``fulltextsearch_elasticsearch`` backed by the ``elasticsearch`` service. The
 apps are installed and pointed at Elasticsearch by
-``app-hooks/post-installation/15-setup-fulltextsearch.sh``.
+``app-hooks/post-installation/90-setup-fulltextsearch.sh``.
 
 Requires the ``fulltextsearch`` + ``single-user`` compose profiles:
 
     docker compose --profile fulltextsearch --profile single-user up --build -d
     uv run pytest -m integration tests/integration/test_fulltext_search.py -v
 
-Skips the whole module when the instance does not advertise the
-``fulltextsearch`` capability, so it is a no-op outside that stack.
+Skips the whole module when the ``elasticsearch`` service is not running, so
+it is a no-op outside that stack. With the service running, a missing
+``fulltextsearch`` capability fails instead: it means the setup hook did not
+finish, and a skip would turn that into a green lane that tested nothing.
 
 Indexing is asynchronous in Nextcloud (a cron job drains the queue), so each
 test indexes its users explicitly with ``occ fulltextsearch:index`` after
@@ -31,8 +33,6 @@ import pytest
 from httpx2 import BasicAuth
 from mcp import ClientSession
 from nextcloud_client import NextcloudClient
-
-pytestmark = [pytest.mark.integration]
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TOOL = "nc_webdav_fulltext_search"
@@ -81,13 +81,46 @@ def _paths(data: dict[str, Any]) -> list[str]:
     return sorted(r["path"].strip("/") for r in data["results"])
 
 
+def _elasticsearch_running() -> bool:
+    """Whether this compose project's ``elasticsearch`` service is up.
+
+    False when Docker itself is unavailable: the module then skips, like any
+    other run without the ``fulltextsearch`` profile.
+    """
+    try:
+        proc = subprocess.run(
+            ["docker", "compose", "ps", "--status", "running", "--services"],
+            cwd=str(_REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and "elasticsearch" in proc.stdout.split()
+
+
+# Decided at collection: session-scoped fixtures (nc_mcp_client, test users)
+# are set up before any module fixture, so a fixture-time skip would come too
+# late and the module would error without the stack.
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not _elasticsearch_running(),
+        reason="elasticsearch service not running "
+        "(start the stack with --profile fulltextsearch)",
+    ),
+]
+
+
 @pytest.fixture(scope="module")
 async def fulltextsearch_available(anyio_backend, nc_client: NextcloudClient) -> None:
     caps = (await nc_client.capabilities())["ocs"]["data"]["capabilities"]
     if "fulltextsearch" not in caps:
-        pytest.skip(
-            "fulltextsearch capability not advertised "
-            "(start the stack with --profile fulltextsearch)"
+        pytest.fail(
+            "elasticsearch is running but Nextcloud does not advertise the "
+            "fulltextsearch capability: app-hooks/post-installation/"
+            "90-setup-fulltextsearch.sh did not complete (see the app logs)"
         )
 
 

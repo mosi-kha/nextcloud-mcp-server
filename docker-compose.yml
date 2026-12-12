@@ -674,7 +674,7 @@ services:
       - ldap
 
   # Search platform for Nextcloud Full Text Search (`fulltextsearch` lane): the
-  # app-hook post-installation/15-setup-fulltextsearch.sh installs
+  # app-hook post-installation/90-setup-fulltextsearch.sh installs
   # fulltextsearch + files_fulltextsearch + fulltextsearch_elasticsearch and
   # points them here, for tests/integration/test_fulltext_search.py. No data
   # volume: the index is rebuilt by the tests that need it.

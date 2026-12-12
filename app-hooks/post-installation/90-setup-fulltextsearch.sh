@@ -7,7 +7,12 @@
 # Used by tests/integration/test_fulltext_search.py, which indexes the files it
 # creates with `occ fulltextsearch:index`.
 #
-# Idempotent: app:install skips installed apps and config:app:set overwrites.
+# Numbered 90 so it runs last. A failing hook makes the image skip every later
+# hook in this folder, and this one waits on Elasticsearch and downloads three
+# apps: placed earlier, a hiccup here would also skip Astrolabe and the rest of
+# the setup, and fail tests that have nothing to do with search.
+#
+# Idempotent: installed apps are only enabled, and config:app:set overwrites.
 #
 
 set -euo pipefail

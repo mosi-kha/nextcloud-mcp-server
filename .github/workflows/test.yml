@@ -225,7 +225,7 @@ jobs:
             # test_bm25_languages_qdrant_server.py: BM25_LANGUAGES stemming).
             # And Elasticsearch behind Nextcloud Full Text Search, for
             # test_fulltext_search.py (apps set up by the post-installation hook
-            # 15-setup-fulltextsearch.sh).
+            # 90-setup-fulltextsearch.sh).
             extra-compose-profiles: "--profile mail --profile qdrant --profile fulltextsearch"
             # This is the long pole of the whole workflow (~15min of pytest),
             # and the only lane that can be fanned out: the other modes go
